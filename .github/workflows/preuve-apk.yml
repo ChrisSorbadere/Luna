@@ -19,7 +19,7 @@ jobs:
           KP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           PAQUET=$(node -p "require('./capacitor.config.json').appId")
-          ALIAS=$(grep -oP 'keyAlias\s+"\K[^"]+' android/app/build.gradle)
+          ALIAS=$(grep -oP 'keyAlias\s+"\K[^"]+' android/app/build.gradle || true)
           echo "PAQUET=$PAQUET" >> $GITHUB_ENV
           BT="$ANDROID_HOME/build-tools/$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)"
           JAR="$ANDROID_HOME/platforms/$(ls "$ANDROID_HOME/platforms" | sort -V | tail -1)/android.jar"
