@@ -30,6 +30,8 @@ jobs:
           "$BT/zipalign" -f 4 w/brut.apk w/aligne.apk
           printf '%s' "$KS" | tr -d ' \r\n\t' | base64 -d > w/cle.jks
           export KP
+          # Alias réel de la clé (premier PrivateKeyEntry)
+          ALIAS=$(keytool -list -keystore w/cle.jks -storepass "$KP" | grep -i PrivateKeyEntry | head -1 | cut -d, -f1)
           "$BT/apksigner" sign --ks w/cle.jks --ks-pass env:KP --key-pass env:KP --ks-key-alias "$ALIAS" --out "preuve-$PAQUET.apk" w/aligne.apk
           rm -f w/cle.jks
           "$BT/apksigner" verify --print-certs "preuve-$PAQUET.apk" | grep -i sha-256
