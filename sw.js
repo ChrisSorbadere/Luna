@@ -1,5 +1,5 @@
 // Luna — Service Worker v18
-const CACHE_NAME = 'luna-v18';
+const CACHE_NAME = 'luna-v19';
 const PRECACHE = ['./', './index.html', './luna-lib.js', './manifest.json', './icon-192.png?v=2', './icon-512.png?v=2'];
 // Données en temps réel : jamais mises en cache par le service worker
 const LIVE = ['api.open-meteo.com', 'geocoding-api.open-meteo.com', 'll.thespacedevs.com', 'api.wheretheiss.at', 'celestrak.org', 'api.bigdatacloud.net'];
@@ -13,6 +13,7 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
   const url = new URL(e.request.url);
+  if (url.pathname.endsWith('/version.json')) return;   // toujours le réseau, jamais en cache
   if (LIVE.includes(url.hostname)) { e.respondWith(fetch(e.request).catch(() => new Response('{"error":"offline"}', { status: 503, headers: { 'Content-Type': 'application/json' } }))); return; }
   // Tout le reste : réseau d'abord (mises à jour immédiates), cache en secours hors ligne
   e.respondWith(networkFirst(e.request, url));

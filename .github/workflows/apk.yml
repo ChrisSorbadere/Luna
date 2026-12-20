@@ -3,12 +3,8 @@ name: Construire l'APK
 on:
   push:
     branches: [main]
+    # Le site seul (index.html, luna-lib.js…) passe par web.yml + LiveUpdate, sans nouvel APK.
     paths:
-      - 'index.html'
-      - 'luna-lib.js'
-      - 'manifest.json'
-      - 'icon-192.png'
-      - 'icon-512.png'
       - 'android/**'
       - 'package.json'
       - 'package-lock.json'

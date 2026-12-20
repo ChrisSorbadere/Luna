@@ -218,6 +218,10 @@ table.wx tr.sep th,table.wx tr.sep td{border-top:1px solid rgba(255,255,255,.06)
 .switch.on{background:var(--good)} .switch.on::after{transform:translateX(22px)}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--nav-h) + var(--safe-b) + 14px);z-index:400;max-width:92%;
   background:#ecd79c;color:#17142b;padding:11px 18px;border-radius:22px;font-size:.9rem;font-weight:500;box-shadow:0 6px 24px rgba(0,0,0,.5);animation:fadeIn .2s}
+.bandeau-maj{position:fixed;left:50%;transform:translateX(-50%);top:calc(env(safe-area-inset-top,0px) + 8px);z-index:390;display:flex;align-items:center;gap:10px;max-width:94%;min-height:44px;
+  background:#ecd79c;color:#17142b;border:0;padding:10px 16px;border-radius:22px;font:inherit;font-size:.95rem;box-shadow:0 6px 24px rgba(0,0,0,.5);animation:fadeIn .2s}
+.bandeau-maj b{white-space:nowrap;text-decoration:underline}
+.bk-area{width:100%;min-height:150px;font:inherit;font-size:.85rem;margin-top:10px;resize:vertical}
 .searchres{max-height:55vh;overflow:auto;margin-top:8px}
 .arc{display:block;width:100%;height:auto}
 .bar7{display:flex;align-items:flex-end;gap:6px;height:120px;padding:10px 14px 0}
@@ -406,10 +410,22 @@ const DEG = Math.PI / 180, RAD = 180 / Math.PI;
 const MIN = 60000, HOUR = 3600000, DAY = 86400000;
 const KM_PER_AU = 149597870.7;
 const ZARAGOZA = { lat: 41.6488, lon: -0.8891, name: 'Zaragoza' };
-const APP_VERSION = '9.1';
+const APP_VERSION = '9.2';
 /* APK Android (Capacitor) : notifications natives programmées, pas de service worker */
 const NATIVE = !!(window.Capacitor && typeof Capacitor.isNativePlatform === 'function' && Capacitor.isNativePlatform());
-const LN = NATIVE && Capacitor.Plugins ? Capacitor.Plugins.LocalNotifications : null;
+/* Plugins natifs : Capacitor.Plugins si présent, sinon registerPlugin ; null si absent du build installé */
+const _plg = {};
+function plugin(nom) {
+  if (!NATIVE) return null;
+  if (_plg[nom] !== undefined) return _plg[nom];
+  let p = null;
+  try {
+    const dispo = typeof Capacitor.isPluginAvailable !== 'function' || Capacitor.isPluginAvailable(nom);
+    if (dispo) p = (Capacitor.Plugins && Capacitor.Plugins[nom]) || (typeof Capacitor.registerPlugin === 'function' ? Capacitor.registerPlugin(nom) : null);
+  } catch (e) { p = null; }
+  return (_plg[nom] = p);
+}
+const LN = plugin('LocalNotifications');
 let _nPerm = 'prompt', _nExact = 'granted';
 
 /* ── Stockage local (toujours protégé) ─────────────────────────────── */
@@ -2103,6 +2119,17 @@ function renderSheet() {
     f.oninput = upd; upd();
     return;
   }
+  if (kind === 'maj') { c.innerHTML = head('Mise à jour disponible') + majSheetHTML(); return; }
+  if (kind === 'backup') {
+    c.innerHTML = head('Restaurer une sauvegarde') +
+      '<div class="card pad"><div class="small muted">Choisis le fichier exporté (luna-reglages.json) ou colle son contenu ci-dessous.</div>' +
+      '<label class="btn block" style="margin-top:10px">' + icon('expand') + 'Choisir un fichier<input id="bkfile" type="file" accept=".json,application/json,text/plain" style="display:none"></label>' +
+      '<textarea id="bktxt" class="field bk-area" placeholder="{ &quot;app&quot;: &quot;luna&quot;, … }"></textarea>' +
+      '<button class="btn solid block" style="margin-top:10px" data-act="bkrestore">' + icon('gear') + 'Restaurer</button></div>';
+    const f = document.getElementById('bkfile');
+    f.onchange = () => { const fi = f.files && f.files[0]; if (!fi) return; const r = new FileReader(); r.onload = () => { document.getElementById('bktxt').value = String(r.result || ''); toast('Fichier chargé : touche « Restaurer »'); }; r.readAsText(fi); };
+    return;
+  }
   let h = head(kind === 'loc' ? 'Lieu d’observation' : 'Réglages');
   /* Lieu */
   h += '<h3 class="st" style="margin-top:6px">' + icon('pin') + ' Lieu</h3><div class="card"><div class="row"><span class="l"><b>' + esc(locLabel()) + '</b><div class="xs muted">' + state.loc.lat.toFixed(3) + ', ' + state.loc.lon.toFixed(3) + ' · ' + (state.loc.mode === 'gps' ? 'position du téléphone' : 'choisi manuellement') + '</div></span></div>' +
@@ -2127,6 +2154,15 @@ function renderSheet() {
       ALERT_TYPES.map(([k, l, s]) => '<button class="row" style="width:100%;text-align:left" data-act="alerttype" data-arg="' + k + '"><span class="l">' + l + (s ? '<div class="xs muted">' + s + '</div>' : '') + '</span><span class="switch' + (state.settings.alerts[k] ? ' on' : '') + '"></span></button>').join('');
     h += '<div class="pad small dim">' + (NATIVE ? 'Les alertes sont programmées à l’avance sur le téléphone pour les ' + N_DAYS + ' prochains jours (3 jours avant à 8 h, puis le jour même à 8 h) et reprogrammées à chaque ouverture de Luna. Heures calmes : rien n’est envoyé entre 22 h et 8 h. Les autres lancements restent visibles dans l’onglet Espace, sans notification.' : 'Les alertes partent à l’ouverture de Luna et, si Android le permet, en arrière-plan : ouvre l’appli au moins une fois par semaine. Heures calmes : rien n’est envoyé entre 22 h et 8 h ; les alertes de la nuit partent à partir de 8 h. Les autres lancements restent visibles dans l’onglet Espace, sans notification.') + '</div>';
     h += '<div class="row"><span class="l"><b>Dans les 7 prochains jours</b></span></div><div id="alist">' + alertListHTML() + '</div></div>';
+    /* Mise à jour */
+    h += '<h3 class="st">' + icon('launch') + ' Mise à jour</h3><div class="card"><div class="row"><span class="l">Version installée</span><span class="v">' + APP_VERSION + (NATIVE ? ' · build ' + (maj.build || '?') : '') + '</span></div>' +
+      '<div class="pad" style="padding-top:0"><button class="btn solid block" data-act="majcheck">' + icon('search') + 'Rechercher une mise à jour</button></div>' +
+      '<div class="pad small dim" style="padding-top:0">' + (NATIVE ? 'Les nouvelles versions s’installent dans l’appli, en quelques secondes, sans réinstaller l’APK. Tes réglages sont conservés.' : 'Luna vérifie aussi seule à chaque ouverture.') + '</div></div>';
+    /* Sauvegarde */
+    h += '<h3 class="st">' + icon('pin') + ' Sauvegarde</h3><div class="card">' +
+      '<div class="pad"><button class="btn block" data-act="bkexport">' + icon('expand') + 'Exporter mes réglages</button>' +
+      '<button class="btn block" style="margin-top:10px" data-act="sheet" data-arg="backup">' + icon('gear') + 'Restaurer une sauvegarde</button></div>' +
+      '<div class="pad small dim" style="padding-top:0">Lieu, affichage et alertes. À faire avant d’installer un nouvel APK.</div></div>';
     /* À propos */
     h += '<h3 class="st">' + icon('info') + ' À propos</h3><div class="card pad small dim" style="line-height:1.6">Luna ' + APP_VERSION + (NATIVE ? ' (Android)' : '') + '. Calculs astronomiques : astronomy-engine (Don Cross, MIT). Satellites : satellite.js (MIT). Étoiles et constellations : catalogue HYG via d3-celestial. Météo : Open-Meteo (CC BY 4.0). Lancements : Launch Library 2 (The Space Devs). ISS : wheretheiss.at. Lieux : Open-Meteo et BigDataCloud. Heures affichées à l’heure de ton téléphone.</div>';
   }
@@ -2377,7 +2413,13 @@ const ACT = {
   notifon: () => enableNotifs(),
   notifno: () => { store.set('notifDismiss', true); render(null); },
   notiftest: () => testNotif(),
-  notifexact: () => nativeExactAsk()
+  notifexact: () => nativeExactAsk(),
+  majapk: () => { const r = maj.dispo; if (!r || !/^https:\/\/github\.com\//.test(r.url)) return; if (NATIVE) location.href = r.url; else window.open(r.url, '_blank', 'noopener'); },
+  majapply: () => { const r = maj.dispo; closeSheet(); if (!r) return; if (r.type === 'paquet') majInstallerPaquet(r); else majRechargerWeb(); },
+  majcheck: (g, b) => majVerifier(b),
+  majgo: () => majProposer(maj.dispo),
+  bkexport: () => bkExporter(),
+  bkrestore: () => bkRestaurer(document.getElementById('bktxt') && document.getElementById('bktxt').value)
 };
 document.addEventListener('click', e => {
   const b = e.target.closest('[data-act]'); if (!b) return;
@@ -2444,6 +2486,153 @@ document.addEventListener('visibilitychange', () => {
 setInterval(() => { if (!document.hidden && !$('.sheet-bg') && !sky.fs && TABS[state.tab].id !== 'sky') { const y = window.scrollY; render(null); window.scrollTo(0, y); } }, 5 * MIN);
 setInterval(() => { if (!document.hidden && TABS[state.tab].id === 'sky' && sky.offsetMin === 0) { updTimeLabels(); skyDraw(); } }, 30000);
 
+/* ════════════════ Mises à jour (sans réinstaller l'APK) ════════════════
+   APK : le paquet web (zip publié par web.yml dans Releases) est téléchargé et appliqué par
+   le plugin LiveUpdate. Un nouvel APK n'est demandé que si version.json l'exige (« natif » =
+   build APK minimal). Web : version.json + rechargement par le service worker. */
+const DEPOT = 'ChrisSorbadere/Luna';
+const VERSION_DEPOT = 'https://raw.githubusercontent.com/' + DEPOT + '/main/version.json';
+const maj = { build: 0, dispo: null, prets: new Set() };
+const LU = () => plugin('LiveUpdate');
+function plusRecente(a, b) {
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) { if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0); }
+  return false;
+}
+async function majBuild() {
+  try { const r = await LU().getVersionCode(); if (+r.versionCode) return +r.versionCode; } catch (e) {}
+  try { const i = await plugin('App').getInfo(); return +i.build || 0; } catch (e) { return 0; }
+}
+async function majPubliee() {
+  const r = await fetch(NATIVE ? VERSION_DEPOT + '?t=' + Date.now() : './version.json?t=' + Date.now(), { cache: 'no-store' });
+  if (!r.ok) throw new Error('site injoignable (' + r.status + ')');
+  const j = await r.json();
+  return { version: String(j.version), natif: +j.natif || 0 };
+}
+async function majDernierApk() {
+  const r = await fetch('https://api.github.com/repos/' + DEPOT + '/releases/latest', { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
+  if (!r.ok) throw new Error('GitHub ne répond pas (' + r.status + ')');
+  const j = await r.json();
+  const m = /^apk-v([\d.]+)-b(\d+)$/.exec(j.tag_name || ''), apk = (j.assets || []).find(a => /\.apk$/i.test(a.name));
+  if (!m || !apk) throw new Error('version publiée illisible');
+  return { version: m[1], build: +m[2], url: apk.browser_download_url, taille: apk.size };
+}
+/** { type: 'aucune' | 'web' | 'paquet' | 'apk', … } */
+async function majChercher() {
+  const pub = await majPubliee();
+  if (!NATIVE) return plusRecente(pub.version, APP_VERSION) ? { type: 'web', version: pub.version } : { type: 'aucune' };
+  if (!maj.build) maj.build = await majBuild();
+  if (maj.build && maj.build < pub.natif) { const a = await majDernierApk(); return Object.assign({ type: 'apk' }, a); }
+  if (!LU()) return { type: 'aucune' };
+  if (plusRecente(pub.version, APP_VERSION)) return { type: 'paquet', version: pub.version, url: 'https://github.com/' + DEPOT + '/releases/download/web-v' + pub.version + '/luna-web-' + pub.version + '.zip' };
+  return { type: 'aucune' };
+}
+async function majPreparer(r) {
+  if (maj.prets.has(r.version)) return;
+  try { await LU().downloadBundle({ url: r.url, bundleId: r.version }); }
+  catch (e) { if (!/exist/i.test(String(e && e.message))) throw e; }   // déjà téléchargé
+  await LU().setNextBundle({ bundleId: r.version });
+  maj.prets.add(r.version);
+}
+async function majInstallerPaquet(r) {
+  toast('Téléchargement de la version ' + r.version + '…', 8000);
+  try { await majPreparer(r); toast('Redémarrage…'); setTimeout(() => LU().reload(), 400); }
+  catch (e) { toast('Mise à jour impossible : ' + (e && e.message || e), 6000); }
+}
+async function majRechargerWeb() {
+  toast('Mise à jour en cours…');
+  const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
+  if (!reg) return location.reload();
+  let fait = false;
+  const go = () => { if (!fait) { fait = true; location.reload(); } };
+  navigator.serviceWorker.addEventListener('controllerchange', go);
+  try { await reg.update(); } catch (e) {}
+  setTimeout(go, 4000);
+}
+function majProposer(r) { if (!r) return; maj.dispo = r; openSheet('maj'); }
+function majSheetHTML() {
+  const r = maj.dispo; if (!r) return '<div class="card pad">Aucune mise à jour.</div>';
+  if (r.type === 'apk') {
+    const mo = r.taille ? ' · ' + (r.taille / 1048576).toFixed(1).replace('.', ',') + ' Mo' : '';
+    return '<div class="card pad"><b>Version ' + esc(r.version) + ' (build ' + r.build + ')' + mo + '</b>' +
+      '<p class="small" style="margin:8px 0">Cette version change la partie Android de Luna : il faut installer le fichier une fois. Ouvre-le depuis la notification de téléchargement, puis touche « Mettre à jour ».</p>' +
+      '<p class="small" style="margin:8px 0"><b>Ne désinstalle pas Luna avant</b> : exporte d’abord tes réglages (section Sauvegarde). Si l’installation bloque, redémarre le téléphone et recommence.</p>' +
+      '<button class="btn solid block" data-act="majapk">' + icon('expand') + 'Télécharger l’APK</button></div>';
+  }
+  return '<div class="card pad"><b>Version ' + esc(r.version) + '</b>' +
+    '<p class="small" style="margin:8px 0">Version actuelle : ' + APP_VERSION + '. ' + (r.type === 'paquet' ? 'La mise à jour se fait dans l’appli, en quelques secondes, sans rien réinstaller.' : 'Luna va se recharger avec la nouvelle version.') + ' Tes réglages sont conservés.</p>' +
+    '<button class="btn solid block" data-act="majapply">' + icon('launch') + 'Mettre à jour</button></div>';
+}
+async function majVerifier(b) {
+  if (!navigator.onLine) return toast('Pas de connexion : réessaie une fois en ligne');
+  const txt = b ? b.innerHTML : '';
+  if (b) { b.disabled = true; b.textContent = 'Recherche…'; }
+  try {
+    const r = await majChercher();
+    if (r.type === 'aucune') { toast('Tu as la dernière version (' + APP_VERSION + ')'); majBandeau(null); }
+    else majProposer(r);
+  } catch (e) { toast('Recherche impossible : ' + (e && e.message || e), 5000); }
+  finally { if (b && b.isConnected) { b.disabled = false; b.innerHTML = txt; } }
+}
+function majBandeau(txt, action, clic) {
+  let b = document.getElementById('bandeau-maj');
+  if (!txt) { if (b) b.remove(); return; }
+  if (!b) { b = document.createElement('button'); b.id = 'bandeau-maj'; b.className = 'bandeau-maj'; document.body.appendChild(b); }
+  b.innerHTML = '<span>' + esc(txt) + '</span><b>' + esc(action) + '</b>';
+  b.onclick = clic;
+}
+function majInit() {
+  // l'appli a bien démarré : pas de retour à la version précédente
+  if (NATIVE && LU()) { try { LU().ready().catch(() => {}); } catch (e) {} }
+  if (NATIVE) majBuild().then(b => { maj.build = b; });
+  setTimeout(async () => {
+    if (!navigator.onLine) return;
+    try {
+      const r = await majChercher(); maj.dispo = r.type === 'aucune' ? null : r;
+      if (r.type === 'aucune') return;
+      if (r.type === 'paquet') {
+        await majPreparer(r);   // téléchargée en arrière-plan, appliquée au prochain démarrage ou tout de suite
+        majBandeau('Version ' + r.version + ' prête', 'Redémarrer', () => LU().reload());
+      } else majBandeau('Version ' + r.version + ' disponible', 'Installer', () => { majBandeau(null); majProposer(r); });
+    } catch (e) {}
+  }, 4000);
+}
+
+/* ════════════════ Sauvegarde des réglages ════════════════ */
+const BK_CLES = ['settings', 'loc'];
+function bkContenu() {
+  const d = { app: 'luna', version: APP_VERSION, date: new Date().toISOString(), donnees: {} };
+  BK_CLES.forEach(k => { const v = store.get(k, null); if (v != null) d.donnees[k] = v; });
+  return JSON.stringify(d, null, 1);
+}
+async function bkExporter() {
+  const txt = bkContenu(), nom = 'luna-reglages.json';
+  if (NATIVE) {
+    const sh = plugin('Share');
+    if (sh) { try { await sh.share({ title: 'Sauvegarde Luna', text: txt, dialogTitle: 'Enregistrer la sauvegarde Luna' }); return; } catch (e) { if (/cancel/i.test(String(e && e.message))) return; } }
+    try { await navigator.clipboard.writeText(txt); toast('Sauvegarde copiée : colle-la dans une note ou un mail', 5000); }
+    catch (e) { toast('Copie impossible sur ce téléphone', 4000); }
+    return;
+  }
+  try {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([txt], { type: 'application/json' })); a.download = nom;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    toast('Fichier ' + nom + ' enregistré dans Téléchargements', 4000);
+  } catch (e) {
+    try { await navigator.clipboard.writeText(txt); toast('Sauvegarde copiée dans le presse-papiers', 4000); } catch (e2) { toast('Export impossible', 3000); }
+  }
+}
+function bkRestaurer(txt) {
+  let d;
+  try { d = JSON.parse(String(txt || '').trim()); } catch (e) { return toast('Ce texte n’est pas une sauvegarde Luna', 4000); }
+  if (!d || d.app !== 'luna' || !d.donnees) return toast('Ce texte n’est pas une sauvegarde Luna', 4000);
+  if (d.donnees.settings) { state.settings = Object.assign({ text: 'grand', red: false, anim: true }, d.donnees.settings); state.settings.alerts = Object.assign({}, ALERT_DEF, state.settings.alerts || {}); saveSettings(); applySettings(); }
+  closeSheet();
+  if (d.donnees.loc && isFinite(d.donnees.loc.lat) && isFinite(d.donnees.loc.lon)) setLocation(d.donnees.loc.lat, d.donnees.loc.lon, d.donnees.loc.name, d.donnees.loc.mode || 'manual');
+  else { render(null); scheduleAlerts(); }
+  toast('Réglages restaurés', 3000);
+}
+
 function registerSW() {
   if (NATIVE || !('serviceWorker' in navigator)) return;
   window.addEventListener('load', () => {
@@ -2471,6 +2660,7 @@ function init() {
   loadMoonTex().then(() => { paintMoons(document); if (TABS[state.tab].id === 'agenda') refreshView(); if (sky.cv) skyDraw(); });
   registerSW();
   if (NATIVE) nativeInit();
+  majInit();
   if (state.loc.mode === 'gps') geolocate(false);
   onTabData();
   setTimeout(() => {
