@@ -1,6 +1,6 @@
 {
   "name": "luna",
-  "version": "9.2.0",
+  "version": "9.3.0",
   "private": true,
   "description": "Luna — appli Android (Capacitor) : astronomie, fichiers web embarqués, mise à jour en direct (LiveUpdate)",
   "dependencies": {
