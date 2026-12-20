@@ -416,7 +416,7 @@ const DEG = Math.PI / 180, RAD = 180 / Math.PI;
 const MIN = 60000, HOUR = 3600000, DAY = 86400000;
 const KM_PER_AU = 149597870.7;
 const ZARAGOZA = { lat: 41.6488, lon: -0.8891, name: 'Zaragoza' };
-const APP_VERSION = '9.4';
+const APP_VERSION = '9.5';
 /* APK Android (Capacitor) : notifications natives programmées, pas de service worker */
 const NATIVE = !!(window.Capacitor && typeof Capacitor.isNativePlatform === 'function' && Capacitor.isNativePlatform());
 /* Plugins natifs : Capacitor.Plugins si présent, sinon registerPlugin ; null si absent du build installé */
@@ -1586,6 +1586,8 @@ const NAMED = {}; (SKY && SKY.names || []).forEach(n => { NAMED[n[0]] = n[1]; })
 /* Zodiaque : les 12 constellations traditionnelles, dans l'ordre */
 const ZODIAC = ['Ari', 'Tau', 'Gem', 'Cnc', 'Leo', 'Vir', 'Lib', 'Sco', 'Sgr', 'Cap', 'Aqr', 'Psc'];
 const ZOD_COL = '#f0c75e';
+/* Bouton Constellations : les principales figures visibles depuis l'Europe, hors zodiaque */
+const CONS_MAIN = ['UMa', 'UMi', 'Cas', 'Cep', 'Dra', 'Cyg', 'Lyr', 'Aql', 'Her', 'Boo', 'Per', 'And', 'Peg', 'Aur', 'Ori', 'CMa', 'CMi'];
 const CONS_NAME = {}; (SKY && SKY.cons || []).forEach(c => { CONS_NAME[c[0]] = c[1]; });
 const ZOD_NAME = CONS_NAME;
 /** Constellations du zodiaque visibles (au moins une étoile de la figure au-dessus de l'horizon) */
@@ -1625,6 +1627,7 @@ VIEWS.sky = function () {
   let h = '<div class="skytools">' +
     '<button class="btn" data-act="skyfs">' + icon('expand') + 'Plein écran</button>' +
     '<button class="btn' + (sky.compass ? ' on' : '') + '" data-act="compass" id="cmpbtn">' + icon('compass') + (sky.compass ? 'Boussole activée' : 'Boussole') + '</button>' +
+    '<button class="btn' + (state.settings.zodiac ? ' on' : '') + '" data-act="zodiac" aria-pressed="' + !!state.settings.zodiac + '">' + icon('sky') + 'Zodiaque</button>' + 
     '<button class="btn' + (state.settings.consAll ? ' on' : '') + '" data-act="consall" aria-pressed="' + !!state.settings.consAll + '">' + icon('sky') + 'Constellations</button>' +
     '<button class="btn" data-act="sheet" data-arg="search">' + icon('search') + 'Rechercher</button></div>' +
     '<canvas id="skyc"></canvas>' +
@@ -1787,8 +1790,8 @@ function drawSkyNow() {
   const zodOn = !!state.settings.zodiac, allOn = !!state.settings.consAll, zodPts = {};
   const pickAb = sky.sel && /^c:/.test(sky.sel.key) ? sky.sel.key.slice(2) : null;
   for (const [ab, segs] of SKY.lines) {
-    const lvl = ab === pickAb ? 3 : zodOn && ZODIAC.includes(ab) ? 2 : allOn ? 1 : 0, isZ = lvl > 0;
-    if (isZ) { ctx.save(); ctx.strokeStyle = lvl === 1 ? 'rgba(240,199,94,.6)' : 'rgba(240,199,94,.9)'; ctx.lineWidth = lvl === 3 ? 2.6 : lvl === 2 ? 2 : 1.4; zodPts[ab] = []; }
+    const lvl = ab === pickAb ? 3 : zodOn && ZODIAC.includes(ab) ? 2 : allOn && CONS_MAIN.includes(ab) ? 1 : 0, isZ = lvl > 0;
+    if (isZ) { ctx.save(); ctx.strokeStyle = lvl === 1 ? 'rgba(160,215,255,.85)' : 'rgba(240,199,94,.9)'; ctx.lineWidth = lvl === 3 ? 2.6 : 2; zodPts[ab] = []; }
     for (const seg of segs) {
       let prev = null;
       for (const [ra, dec] of seg) {
@@ -1871,11 +1874,11 @@ function drawSkyNow() {
   if (sky.sel && selP && !pickAb) { const o = catGet(sky.sel.key) || starObj(sky.sel.key); if (o) text(o.name, selP[0] + 17, selP[1], fsz(14), '#ffd66e', 600); }
   const hlOrder = [], seen = new Set(), push = ab => { if (ab && zodPts[ab] && !seen.has(ab)) { seen.add(ab); hlOrder.push(ab); } };
   push(pickAb); if (zodOn) ZODIAC.forEach(push);
-  if (allOn) SKY.cons.slice().sort((a, b) => a[4] - b[4]).forEach(c => push(c[0]));
+  if (allOn) CONS_MAIN.forEach(push);
   for (const ab of hlOrder) {
     const pts = zodPts[ab]; if (!pts || !pts.length) continue;
     // centre de la partie visible, sinon près d'une de ses étoiles : toujours dans le cadre, sans chevaucher
-    const nom = CONS_NAME[ab].toUpperCase(), fz = fsz(ab === pickAb ? 15 : allOn && !(zodOn && ZODIAC.includes(ab)) ? 11 : 13);
+    const nom = CONS_NAME[ab].toUpperCase(), fz = fsz(ab === pickAb ? 15 : 13), col = ab !== pickAb && CONS_MAIN.includes(ab) ? '#a8dcff' : ZOD_COL;
     ctx.font = '700 ' + fz + 'px "Fira Sans",sans-serif';
     const half = ctx.measureText(nom).width / 2 + 3;
     const mx = pts.reduce((a, q) => a + q[0], 0) / pts.length, my = pts.reduce((a, q) => a + q[1], 0) / pts.length;
@@ -1884,7 +1887,7 @@ function drawSkyNow() {
     for (const [x0, y0] of cand) {
       const x = clamp(x0, half, W - half), y = clamp(y0, fz, H - fz);
       if (Math.hypot(Math.abs(x - cx) + half, Math.abs(y - cy) + fz / 2) > Z) continue;   // le nom entier reste dans le cercle
-      if (text(nom, x, y, fz, ZOD_COL, 700, 'center')) break;
+      if (text(nom, x, y, fz, col, 700, 'center')) break;
     }
   }
   starPts.sort((a, b) => a.mag - b.mag).forEach(s => {
@@ -2001,7 +2004,7 @@ function openSkyFs() {
     '<div class="bar top"><button class="btn" data-act="skyreset">' + icon('target') + 'Recentrer</button><span style="flex:1"></span><button class="btn" data-act="fsclean">' + icon('eye') + 'Masquer</button><button class="btn" data-act="skyfsclose">' + icon('close') + 'Fermer</button></div>' +
     '<button class="fsshow" data-act="fsclean" aria-label="Afficher les boutons">' + icon('eye') + '</button>' +
     '<div class="bar bot"><div id="fsinfo" class="fsinfo" style="display:none"></div>' + timeBar('fs') +
-    '<div style="display:flex;gap:8px;justify-content:center"><button class="btn' + (sky.compass ? ' on' : '') + '" data-act="compass" id="cmpbtn2">' + icon('compass') + 'Boussole</button><button class="btn' + (state.settings.consAll ? ' on' : '') + '" data-act="consall">' + icon('sky') + 'Constellations</button><button class="btn" data-act="sheet" data-arg="search">' + icon('search') + 'Rechercher</button></div></div>';
+    '<div style="display:flex;gap:8px;justify-content:center"><button class="btn' + (sky.compass ? ' on' : '') + '" data-act="compass" id="cmpbtn2">' + icon('compass') + 'Boussole</button><button class="btn' + (state.settings.zodiac ? ' on' : '') + '" data-act="zodiac">' + icon('sky') + 'Zodiaque</button><button class="btn' + (state.settings.consAll ? ' on' : '') + '" data-act="consall">' + icon('sky') + 'Constellations</button><button class="btn" data-act="sheet" data-arg="search">' + icon('search') + 'Rechercher</button></div></div>';
   document.body.appendChild(el);
   sky.fs = true;
   const cv = el.querySelector('#fsc');
@@ -2480,7 +2483,7 @@ const ACT = {
   consall: () => {
     state.settings.consAll = !state.settings.consAll; saveSettings();
     document.querySelectorAll('[data-act=consall]').forEach(b => { b.classList.toggle('on', state.settings.consAll); b.setAttribute('aria-pressed', state.settings.consAll); });
-    skyDraw(); toast(state.settings.consAll ? 'Toutes les constellations affichées' : 'Constellations en retrait', 1500);
+    skyDraw(); toast(state.settings.consAll ? 'Constellations principales affichées' : 'Constellations en retrait', 1500);
   },
   fsclean: () => { const el = document.getElementById('skyfs'); if (el) el.classList.toggle('clean'); },
   conspick: g => { closeSheet(); if (g === 'zod') { state.settings.zodiac = true; saveSettings(); updZodList(); skyDraw(); toast('Zodiaque affiché', 1500); return; } ACT.skypick('c:' + g); },
