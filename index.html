@@ -421,7 +421,7 @@ const DEG = Math.PI / 180, RAD = 180 / Math.PI;
 const MIN = 60000, HOUR = 3600000, DAY = 86400000;
 const KM_PER_AU = 149597870.7;
 const ZARAGOZA = { lat: 41.6488, lon: -0.8891, name: 'Zaragoza' };
-const APP_VERSION = '9.6';
+const APP_VERSION = '9.7';
 /* APK Android (Capacitor) : notifications natives programmées, pas de service worker */
 const NATIVE = !!(window.Capacitor && typeof Capacitor.isNativePlatform === 'function' && Capacitor.isNativePlatform());
 /* Plugins natifs : Capacitor.Plugins si présent, sinon registerPlugin ; null si absent du build installé */
@@ -2053,7 +2053,6 @@ function toggleCompass() {
     window.addEventListener('deviceorientationabsolute', onOrient, true);
     window.addEventListener('deviceorientation', onOrient, true);
     updCompassBtns();
-    toast('Vise l’horizon avec le téléphone légèrement relevé : le bas de la carte = ce que tu regardes.', 4200);
     setTimeout(() => { if (sky.compass && sky.heading == null) toast('Boussole indisponible sur cet appareil.'); }, 3500);
   };
   if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function')
@@ -2295,7 +2294,6 @@ function setLocation(lat, lon, name, mode) {
 }
 function geolocate(user) {
   if (!navigator.geolocation) { if (user) toast('Position non disponible.'); return; }
-  if (user) toast('Recherche de ta position…', 2000);
   navigator.geolocation.getCurrentPosition(async pos => {
     const lat = +pos.coords.latitude.toFixed(4), lon = +pos.coords.longitude.toFixed(4);
     const moved = Math.abs(lat - state.loc.lat) > 0.02 || Math.abs(lon - state.loc.lon) > 0.02;
@@ -2510,20 +2508,19 @@ const ACT = {
   consall: () => {
     state.settings.consAll = !state.settings.consAll; saveSettings();
     document.querySelectorAll('[data-act=consall]').forEach(b => { b.classList.toggle('on', state.settings.consAll); b.setAttribute('aria-pressed', state.settings.consAll); });
-    skyDraw(); toast(state.settings.consAll ? 'Constellations principales affichées' : 'Constellations en retrait', 1500);
+    skyDraw();
   },
   fsclean: () => { const el = document.getElementById('skyfs'); if (el) el.classList.toggle('clean'); },
-  conspick: g => { closeSheet(); if (g === 'zod') { state.settings.zodiac = true; saveSettings(); updZodList(); skyDraw(); toast('Zodiaque affiché', 1500); return; } ACT.skypick('c:' + g); },
+  conspick: g => { closeSheet(); if (g === 'zod') { state.settings.zodiac = true; saveSettings(); updZodList(); skyDraw(); return; } ACT.skypick('c:' + g); },
   zodiac: () => {
     state.settings.zodiac = !state.settings.zodiac; saveSettings();
     document.querySelectorAll('[data-act=zodiac]').forEach(b => { b.classList.toggle('on', state.settings.zodiac); b.setAttribute('aria-pressed', state.settings.zodiac); });
     updZodList(); skyDraw();
-    toast(state.settings.zodiac ? 'Zodiaque affiché' : 'Zodiaque masqué', 1500);
   },
   sheet: g => openSheet(g),
   close: () => closeSheet(),
   gps: () => geolocate(true),
-  setloc: g => { const r = _geoResults[+g]; if (r) { setLocation(r.latitude, r.longitude, r.name, 'manual'); toast('Lieu : ' + r.name); closeSheet(); } },
+  setloc: g => { const r = _geoResults[+g]; if (r) { setLocation(r.latitude, r.longitude, r.name, 'manual'); closeSheet(); } },
   alerttype: (g, b) => { state.settings.alerts[g] = !state.settings.alerts[g]; saveSettings(); const sw = b.querySelector('.switch'); if (sw) sw.classList.toggle('on', state.settings.alerts[g]); const al = document.getElementById('alist'); if (al) al.innerHTML = alertListHTML(); scheduleAlerts(); },
   textsize: g => { state.settings.text = g; saveSettings(); applySettings(); renderSheet(); render(null); },
   red: () => { state.settings.red = !state.settings.red; saveSettings(); applySettings(); renderSheet(); },
