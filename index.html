@@ -83,6 +83,8 @@ h3.st .r{margin-left:auto;letter-spacing:0;text-transform:none;font-size:.78rem}
 .row:first-child{border-top:0}
 .row .l{color:var(--text2);flex:1;min-width:0}
 .row .v{text-align:right;font-variant-numeric:tabular-nums}
+#skyinfo .row .v,#skyfs .fsinfo .row .v{max-width:60%}
+#skyinfo .row .l,#skyfs .fsinfo .row .l{min-width:7em}
 .muted{color:var(--text3)} .dim{color:var(--text2)} .gold{color:var(--gold)} .small{font-size:.82rem} .xs{font-size:.72rem}
 .serif{font-family:var(--serif)}
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
@@ -203,6 +205,9 @@ table.wx tr.sep th,table.wx tr.sep td{border-top:1px solid rgba(255,255,255,.06)
 #skyfs .timebar .btn{min-height:32px;padding:4px 9px}
 #skyfs .fsshow{display:none;position:absolute;top:calc(10px + var(--safe-t));right:12px;z-index:3;width:40px;height:40px;border-radius:50%;border:1px solid rgba(255,255,255,.35);background:rgba(12,15,38,.55);color:#ecd79c;align-items:center;justify-content:center;padding:0}
 #skyfs .bar.bot>div:last-child{flex-wrap:wrap}
+#skyfs .bar.top{gap:6px}
+#skyfs .bar.top.ico .lbl{display:none}
+#skyfs .bar.top.ico .btn{padding:5px 9px}
 #skyfs.clean .bar{display:none}
 #skyfs.clean .fsshow{display:flex}
 #skyfs .btn.on{background:#8fe6b5}
@@ -416,7 +421,7 @@ const DEG = Math.PI / 180, RAD = 180 / Math.PI;
 const MIN = 60000, HOUR = 3600000, DAY = 86400000;
 const KM_PER_AU = 149597870.7;
 const ZARAGOZA = { lat: 41.6488, lon: -0.8891, name: 'Zaragoza' };
-const APP_VERSION = '9.5';
+const APP_VERSION = '9.6';
 /* APK Android (Capacitor) : notifications natives programmées, pas de service worker */
 const NATIVE = !!(window.Capacitor && typeof Capacitor.isNativePlatform === 'function' && Capacitor.isNativePlatform());
 /* Plugins natifs : Capacitor.Plugins si présent, sinon registerPlugin ; null si absent du build installé */
@@ -1792,7 +1797,10 @@ function drawSkyNow() {
   for (const [ab, segs] of SKY.lines) {
     const lvl = ab === pickAb ? 3 : zodOn && ZODIAC.includes(ab) ? 2 : allOn && CONS_MAIN.includes(ab) ? 1 : 0, isZ = lvl > 0;
     if (isZ) { ctx.save(); ctx.strokeStyle = lvl === 1 ? 'rgba(160,215,255,.85)' : 'rgba(240,199,94,.9)'; ctx.lineWidth = lvl === 3 ? 2.6 : 2; zodPts[ab] = []; }
-    for (const seg of segs) {
+    segs.forEach((seg, si) => {
+      // Grande Ourse : la casserole (1er tracé) en trait épais, le reste de l'ourse en trait fin
+      const uma = ab === 'UMa', lw0 = ctx.lineWidth, ss0 = ctx.strokeStyle;
+      if (uma) { if (si === 0) { ctx.lineWidth = isZ ? lw0 + 1 : 2.4; if (!isZ) ctx.strokeStyle = 'rgba(160,190,250,.8)'; } else if (isZ) ctx.lineWidth = 1; }
       let prev = null;
       for (const [ra, dec] of seg) {
         const hz = eqToHz(ra, dec, lst, lat), p = P(hz[0], hz[1]);
@@ -1800,7 +1808,8 @@ function drawSkyNow() {
         if (isZ && hz[0] > 0) zodPts[ab].push(p);
         prev = { p, alt: hz[0] };
       }
-    }
+      ctx.lineWidth = lw0; ctx.strokeStyle = ss0;
+    });
     if (isZ) ctx.restore();
   }
   /* Objets de Messier */
@@ -1867,7 +1876,7 @@ function drawSkyNow() {
   if (sky.sel) {
     const o = catGet(sky.sel.key) || starObj(sky.sel.key);
     if (o) { const rd = objRaDec(o, t), hz = eqToHz(rd[0], rd[1], lst, lat); if (hz[0] > -2) selP = P(hz[0], hz[1]); }
-    if (selP) { ctx.strokeStyle = '#ffd66e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(selP[0], selP[1], 14, 0, 2 * Math.PI); ctx.stroke(); }
+    if (selP && !pickAb) { ctx.strokeStyle = '#ffd66e'; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(selP[0], selP[1], 14, 0, 2 * Math.PI); ctx.stroke(); }
   }
   /* Étiquettes (priorité : astres, sélection, étoiles brillantes, constellations) */
   bodies.forEach(b => text(b.name, b.p[0] + b.r + 5, b.p[1], fsz(14), b.color, 600));
@@ -1882,7 +1891,9 @@ function drawSkyNow() {
     ctx.font = '700 ' + fz + 'px "Fira Sans",sans-serif';
     const half = ctx.measureText(nom).width / 2 + 3;
     const mx = pts.reduce((a, q) => a + q[0], 0) / pts.length, my = pts.reduce((a, q) => a + q[1], 0) / pts.length;
-    const cand = [[mx, my], [mx, my - fz * 1.4], [mx, my + fz * 1.4]];
+    // d'abord sous ou au-dessus de la figure, pour ne pas cacher ses traits
+    const xs = pts.map(q => q[0]), ys = pts.map(q => q[1]), bx = (Math.min(...xs) + Math.max(...xs)) / 2;
+    const cand = [[bx, Math.max(...ys) + fz * 1.1], [bx, Math.min(...ys) - fz * 1.1], [mx, my], [mx, my - fz * 1.4], [mx, my + fz * 1.4]];
     pts.slice().sort((u, v) => Math.hypot(u[0] - mx, u[1] - my) - Math.hypot(v[0] - mx, v[1] - my)).forEach(q => cand.push([q[0], q[1] - fz], [q[0], q[1] + fz]));
     for (const [x0, y0] of cand) {
       const x = clamp(x0, half, W - half), y = clamp(y0, fz, H - fz);
@@ -1949,6 +1960,13 @@ function skyInfoHTML(compact) {
   if (!o) return '';
   const t = skyTime(), rd = objRaDec(o, t), hz = eqToHz(rd[0], rd[1], lstDeg(t), state.loc.lat);
   const cons = consOf(rd[0] / 15, rd[1]);
+  if (compact) {   // plein écran : fiche courte pour ne pas cacher le ciel
+    const ou = hz[0] > 0 ? Math.round(hz[0]) + '° de hauteur, ' + versDir(hz[1]) : 'sous l’horizon';
+    let l2 = '';
+    if (o.kind !== 'cons') { const rs = objRiseSet(o, t); l2 = rs.circ ? 'toujours visible' : rs.never ? 'jamais visible d’ici' : 'lever ' + fmtTime(rs.rise) + ' · coucher ' + fmtTime(rs.set); }
+    return '<div class="card"><div class="item" style="border:0;padding:8px 12px"><div class="bd"><div class="tt" style="color:' + ZOD_COL + '">' + esc(o.name) + '</div><div class="dd">' + ou + (l2 ? '<br>' + l2 : '') + '</div></div>' +
+      '<button class="iconbtn" data-act="skysel" aria-label="Fermer la fiche">' + icon('close') + '</button></div></div>';
+  }
   let rows = '';
   rows += row('Position maintenant', hz[0] > 0 ? Math.round(hz[0]) + '° de hauteur, ' + versDir(hz[1]) : 'sous l’horizon');
   if (o.kind !== 'cons' && !compact) rows += row('Constellation', esc(cons));
@@ -1993,6 +2011,7 @@ function skyPick(key) {
     const x = -fx * r * Math.sin(hz[1] * DEG), y = -r * Math.cos(hz[1] * DEG);
     const cr = Math.cos(sky.rot * DEG), sr = Math.sin(sky.rot * DEG);
     sky.ox = -(x * cr - y * sr) * Z; sky.oy = -(x * sr + y * cr) * Z;
+    if (sky.fs) sky.oy -= (sky.H || 700) * 0.17;   // plein écran : au-dessus de la fiche et des boutons du bas
   } else toast(o.name + ' est sous l’horizon à cette heure.');
   skyDraw(); updSkyInfo();
 }
@@ -2001,7 +2020,7 @@ function skyPick(key) {
 function openSkyFs() {
   const el = document.createElement('div'); el.id = 'skyfs';
   el.innerHTML = '<canvas id="fsc"></canvas>' +
-    '<div class="bar top"><button class="btn" data-act="skyreset">' + icon('target') + 'Recentrer</button><span style="flex:1"></span><button class="btn" data-act="fsclean">' + icon('eye') + 'Masquer</button><button class="btn" data-act="skyfsclose">' + icon('close') + 'Fermer</button></div>' +
+    '<div class="bar top"><button class="btn" data-act="skyreset" aria-label="Recentrer">' + icon('target') + '<span class="lbl">Recentrer</span></button><span style="flex:1"></span><button class="btn" data-act="fsclean" aria-label="Masquer les boutons">' + icon('eye') + '<span class="lbl">Masquer</span></button><button class="btn" data-act="skyfsclose" aria-label="Fermer">' + icon('close') + '<span class="lbl">Fermer</span></button></div>' +
     '<button class="fsshow" data-act="fsclean" aria-label="Afficher les boutons">' + icon('eye') + '</button>' +
     '<div class="bar bot"><div id="fsinfo" class="fsinfo" style="display:none"></div>' + timeBar('fs') +
     '<div style="display:flex;gap:8px;justify-content:center"><button class="btn' + (sky.compass ? ' on' : '') + '" data-act="compass" id="cmpbtn2">' + icon('compass') + 'Boussole</button><button class="btn' + (state.settings.zodiac ? ' on' : '') + '" data-act="zodiac">' + icon('sky') + 'Zodiaque</button><button class="btn' + (state.settings.consAll ? ' on' : '') + '" data-act="consall">' + icon('sky') + 'Constellations</button><button class="btn" data-act="sheet" data-arg="search">' + icon('search') + 'Rechercher</button></div></div>';
@@ -2010,7 +2029,15 @@ function openSkyFs() {
   const cv = el.querySelector('#fsc');
   setupCanvas(cv, window.innerWidth, window.innerHeight);
   attachSkyPointers(cv); bindTimeBar('fs'); updSkyInfo(); skyDraw();
+  fsFit();
 }
+/* Plein écran : si la barre du haut déborde (texte agrandi), ne garder que les icônes */
+function fsFit() {
+  const bar = document.querySelector('#skyfs .bar.top'); if (!bar) return;
+  bar.classList.remove('ico');
+  if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add('ico');
+}
+window.addEventListener('resize', () => { if (sky.fs) fsFit(); });
 function closeSkyFs() {
   const el = document.getElementById('skyfs'); if (el) el.remove();
   sky.fs = false;
