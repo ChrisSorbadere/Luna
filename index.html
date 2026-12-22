@@ -332,7 +332,8 @@ html.homeopen body{overflow:hidden}
 @keyframes hmSpin{to{transform:rotate(360deg)}}
 .hm-moon canvas{box-shadow:0 0 0 1px rgba(94,231,255,.18),0 0 26px rgba(94,231,255,.22)}
 .hm-moon{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);line-height:0}
-.hm-sweep{position:absolute;inset:14%;border-radius:50%;background:conic-gradient(from 0deg,transparent 0deg,rgba(94,231,255,.13) 40deg,transparent 41deg);animation:hmSpin 7s linear infinite;mix-blend-mode:screen;pointer-events:none}
+.hm-sweep{position:absolute;inset:14%;border-radius:50%;background:conic-gradient(from 0deg,transparent 0deg,rgba(94,231,255,.05) 20deg,rgba(94,231,255,.62) 88deg,rgba(214,250,255,.95) 89.5deg,transparent 90.5deg);animation:hmSpin 6s linear infinite;pointer-events:none}
+html.red .hm-sweep{background:conic-gradient(from 0deg,transparent 0deg,rgba(255,255,255,.04) 20deg,rgba(255,255,255,.6) 88deg,#fff 89deg,#fff 90deg,transparent 90.5deg);mix-blend-mode:difference}
 #home.still .spin-slow,#home.still .spin-rev,#home.still .hm-sweep,#home.still .dot{animation:none}
 #home.still .hm-sweep{display:none}
 @media (prefers-reduced-motion:reduce){#home *{animation:none!important}}
@@ -395,7 +396,7 @@ html.homeopen body{overflow:hidden}
 .hx.ro .k{font-size:clamp(.62rem,2.9vw,.8rem)}
 .hx.ro b{font-size:clamp(.85rem,4.2vw,1.15rem)}
 .hx.ro b.ph{font-size:clamp(.7rem,3.3vw,.9rem)}
-.hm-logo{font-size:clamp(1.7rem,9vw,2.6rem)}
+.hm-logo{font-size:clamp(1.7rem,9vw,2.6rem);white-space:nowrap}
 .hm-logoic svg{width:clamp(38px,12vw,54px);height:clamp(38px,12vw,54px)}
 .hm-gear{width:clamp(44px,13vw,56px);height:clamp(44px,13vw,56px)}
 .hm-subtitle{font-size:clamp(.82rem,4vw,1.05rem)}
@@ -444,7 +445,7 @@ const DEG = Math.PI / 180, RAD = 180 / Math.PI;
 const MIN = 60000, HOUR = 3600000, DAY = 86400000;
 const KM_PER_AU = 149597870.7;
 const ZARAGOZA = { lat: 41.6488, lon: -0.8891, name: 'Zaragoza' };
-const APP_VERSION = '10.0';
+const APP_VERSION = '10.1';
 /* APK Android (Capacitor) : notifications natives programmées, pas de service worker */
 const NATIVE = !!(window.Capacitor && typeof Capacitor.isNativePlatform === 'function' && Capacitor.isNativePlatform());
 /* Plugins natifs : Capacitor.Plugins si présent, sinon registerPlugin ; null si absent du build installé */
@@ -2778,7 +2779,7 @@ function startBgSky() {
 window.addEventListener('resize', () => {
   clearTimeout(window._rs); window._rs = setTimeout(() => {
     startBgSky();
-    if (TABS[state.tab].id === 'sky') skyAttach(); else fitHeader();
+    if (TABS[state.tab].id === 'sky') skyAttach(); else fitHeader(); fitLogo();
   }, 200);
 });
 /* Appli laissée ouverte ou reprise plus tard : le jour, la position et les données suivent */
@@ -3004,7 +3005,7 @@ function init() {
   loadMoonTex().then(() => { paintMoons(document); if (TABS[state.tab].id === 'agenda') refreshView(); if (sky.cv) skyDraw(); });
   registerSW();
   if (NATIVE) nativeInit();
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fitHeader(); if (TABS[state.tab].id === 'sky') skyAttach(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { fitHeader(); fitLogo(); if (TABS[state.tab].id === 'sky') skyAttach(); });
   if (state.loc.mode === 'gps') geolocate(false);
   onTabData();
   setTimeout(() => {
@@ -3149,7 +3150,7 @@ function renderHome(soft) {
     '<div class="hm-grid">' + hmTiles() + '</div>' +
     '<button class="hx hm-enter" data-act="homego" data-arg="0"><span class="b"><span class="in">' + icon('dome') + '<span>Entrer dans l’observatoire</span>' + icon('chevR') + '</span></span></button>' +
     '</div>';
-  paintMoons(el); hmStatut();
+  paintMoons(el); hmStatut(); fitLogo();
   homeClock();
 }
 function hmStatut() {
@@ -3157,6 +3158,12 @@ function hmStatut() {
   const net = !horsLigne(), muet = net && wx.failed, vieux = wx.ts && Date.now() - wx.ts > 3 * HOUR;
   e.className = 'on' + (net && !muet ? '' : ' non');
   e.innerHTML = '<span class="dot"></span><span>' + (!net ? 'Hors ligne' : muet ? 'Météo injoignable' : 'Système en ligne') + ((!net || muet) && vieux ? '<small>météo reçue ' + age(wx.ts) + '</small>' : '') + '</span>';
+}
+/** « LUNA » tient toujours sur une ligne, quelle que soit la taille du texte */
+function fitLogo() {
+  const l = $('#home .hm-logo'); if (!l) return; l.style.fontSize = '';
+  const w = l.parentElement.clientWidth, r = document.createRange(); r.selectNodeContents(l); const t = r.getBoundingClientRect().width / (l.getBoundingClientRect().width / l.offsetWidth || 1);
+  if (w && t > w) l.style.fontSize = Math.floor(parseFloat(getComputedStyle(l).fontSize) * w / t * 0.97) + 'px';
 }
 function homeClock() {
   if (!home.open) return;

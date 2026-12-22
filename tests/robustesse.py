@@ -130,6 +130,14 @@ def _(b):
             p.evaluate(f'goTab({i})'); avancer(p, 400); r = p.evaluate(OV)
             if r: ko[i] = r
         ok(not ko, f'360 px, texte {t} × {z} : rien ne dépasse {ko}'); c.close()
+@essai('accueil : titre sur une ligne')
+def _(b):
+    for w in (360, 393):
+        for t, z in (('normal', 1), ('grand', 1), ('xl', 1), ('xl', 1.3)):
+            c, p = ouvrir(b, regl={'home': True, 'text': t}, viewport={'width': w, 'height': 780}); f = {'normal': 16, 'grand': 18, 'xl': 20.5}[t]
+            if z > 1: p.add_style_tag(content=f'html.t-xl{{font-size:{f*z}px!important}}.hm-logo{{font-size:{w*.09*z:.0f}px}}'); p.evaluate('fitLogo()')
+            avancer(p, 800); r = p.evaluate("(()=>{const l=document.querySelector('.hm-logo'),r=document.createRange();r.selectNodeContents(l);const a=r.getClientRects(),g=document.querySelector('.hm-oeil').getBoundingClientRect();return [a.length,Math.round(g.left-a[0].right)]})()")
+            ok(r[0] == 1 and r[1] >= 0, f'{w} px, texte {t} × {z} : une ligne, {r[1]} px avant l’œil'); c.close()
 @essai('22-23 année, villes homonymes')
 def _(b):
     def g(r):

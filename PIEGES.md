@@ -12,6 +12,7 @@
 - [2026-12-22] Avant toute publication : `python3 tests/astronomie.py` et `python3 tests/robustesse.py` doivent finir par « TOUT EST BON » ; partie Android : pousser une branche `essai/…`, lire la branche `essai-captures`, puis supprimer les deux.
 
 ## Pièges rencontrés
+- [2026-12-22] Accueil : le titre LUNA passait à la ligne (« LUN / A ») en texte agrandi après l'ajout de l'œil ; `fitLogo()` l'ajuste — toute nouvelle icône dans cet en-tête doit passer l'essai « titre sur une ligne ».
 - [2026-12-22] Lune de la nuit : prendre `moonNight(base)`, pas `moonDay()` du jour ou du lendemain (heures fausses d'environ 1 h).
 - [2026-12-22] Une orbite ISS de plus de 7 jours donne des heures fausses : ne rien afficher plutôt que d'afficher faux.
 - [2026-12-22] Launch Library : `net` est toujours une heure précise, même quand la date est inconnue ; lire `net_precision` et le statut (`launchPrec()`).
