@@ -35,7 +35,7 @@ adb shell input keyevent HOME; sleep 2; adb shell cmd alarm set-timezone America
 adb shell appops set com.android.shell android:mock_location allow
 for f in gps network fused; do adb shell cmd location providers add-test-provider $f; adb shell cmd location providers set-test-provider-enabled $f true; done
 ( for i in $(seq 1 60); do for f in gps network fused; do adb shell cmd location providers set-test-provider-location $f --location 14.6037,-61.067 --accuracy 10; done; sleep 1; done ) >/dev/null 2>&1 &
-sleep 6
+sleep 50   # plus de 30 s d'absence : la position d'avant le départ ne doit plus servir
 ouvrir 10; js "getPos({enableHighAccuracy:true,timeout:25000,maximumAge:0}).then(p=>'GPS brut '+p.coords.latitude+' '+new Date(p.timestamp).toISOString(),e=>'GPS erreur '+e.code)" >> $O/position.txt; sleep 30
 js "JSON.stringify([state.loc,fmtTime(new Date()),Math.round((Date.now()-_posTs)/1000),_geoBusy])" >> $O/position.txt; verif "lieu à jour en Martinique au retour" "$(js "Math.round(state.loc.lat)")" 15; voir 8-martinique
 # 5. alertes, puis redémarrage du téléphone
