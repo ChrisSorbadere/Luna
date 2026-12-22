@@ -1,0 +1,12 @@
+ok     installation par-dessus la version du téléphone
+ok     réglages et lieu gardés
+ok     polices embarquées
+ok     Retour ferme la fenêtre
+ok     Retour ramène à Ce soir
+ok     Retour quitte
+ok     position trouvée
+ok     lieu à jour en Martinique au retour
+ok     alertes programmées
+ok     alertes reprogrammées après redémarrage, sans ouvrir Luna
+ok     démarre hors ligne et le dit
+ok     aucun plantage
