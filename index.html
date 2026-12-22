@@ -469,7 +469,7 @@ const store = {
   set(k, v) {
     const j = JSON.stringify(v);
     try { localStorage.setItem('luna_' + k, j); return true; } catch (e) {}
-    try { for (const x of Object.keys(localStorage)) if (/^luna_(ev\d|wx$|ll2b$)/.test(x) && x !== 'luna_' + k) localStorage.removeItem(x); localStorage.setItem('luna_' + k, j); return true; } catch (e) { return false; }
+    try { for (const x of Object.keys(localStorage)) if (/^luna_(ev\d|wx$|ll2)/.test(x) && x !== 'luna_' + k) localStorage.removeItem(x); localStorage.setItem('luna_' + k, j); return true; } catch (e) { return false; }
   }
 };
 /** Réglage choisi par l'utilisateur : s'il n'a pas pu être enregistré, le dire */
@@ -482,6 +482,8 @@ const TEL_TZ = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 let _tzNom = null, _tzFmt = null; const _tzOff = new Map();
 let _st = null;   // = state, une fois créé
 function tzLieu() { const z = _st && _st.loc.mode !== 'gps' && _st.loc.tz; return z && z !== TEL_TZ() ? z : null; }
+/** Mention « heure du lieu » : seulement si l'heure diffère vraiment de celle du téléphone (Paris et Madrid : non) */
+const autreHeure = () => !!tzLieu() && dec(Date.now()) !== 0;
 function tzOk(z) { try { new Intl.DateTimeFormat('fr', { timeZone: z }); return typeof z === 'string' && !!z; } catch (e) { return false; } }
 /** Décalage (ms) entre l'heure du lieu et celle du téléphone à cet instant */
 function dec(ts) {
@@ -535,12 +537,14 @@ function whenLong(d, from) {
   return 'Dans ' + n + ' jours (' + fmtDay(d) + ') à ' + fmtTime(d);
 }
 /** Téléchargement qui abandonne au bout de ms : aucun service ne doit bloquer l'écran */
+let _netKO = 0;
+const horsLigne = () => !navigator.onLine || _netKO >= 2;
 function fetchT(url, opts, ms) {
   const c = new AbortController(), t = setTimeout(() => c.abort(), ms || 12000);
   return fetch(url, Object.assign({ signal: c.signal }, opts || {})).then(async res => {
-    const txt = await res.text(); clearTimeout(t);
+    const txt = await res.text(); clearTimeout(t); _netKO = 0;
     return { ok: res.ok, status: res.status, text: async () => txt, json: async () => JSON.parse(txt) };
-  }, e => { clearTimeout(t); throw e; });
+  }, e => { clearTimeout(t); _netKO++; throw e; });
 }
 function esc(s) { return s == null ? '' : String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
 const CARD8 = ['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'];
@@ -1202,14 +1206,14 @@ function launchPrec(l) {
   if (/second|minute|hour|heure/.test(p)) return /TBD/i.test(l.status) ? 'jour' : 'heure';
   if (/^day|morning|afternoon/.test(p)) return 'jour';
   if (p) return 'mois';
-  return /TBD/i.test(l.status) ? 'mois' : 'heure';
+  return /TBD/i.test(l.status) ? 'mois' : /TBC/i.test(l.status) || /T00:00:00Z?$/.test(l.net || '') ? 'jour' : 'heure';
 }
 function launchQuand(l) {
   const d = new Date(l.net), p = launchPrec(l);
   return p === 'heure' ? fmtDay(d) + ' · ' + fmtTime(d) : p === 'jour' ? fmtDay(d) + ' · heure à confirmer' : 'vers ' + fr(d, { month: 'long', year: 'numeric' }) + ' · date à confirmer';
 }
 async function fetchLaunches(force) {
-  const c = store.get('ll2b', null);
+  const c = store.get('ll2c', null);
   if (c && Array.isArray(c.data) && !spx.data) { spx.data = c.data; spx.ts = c.ts; }
   if (!force && c && Date.now() - c.ts < 30 * MIN) return spx.data;
   if (spx.loading || (!force && Date.now() - (spx.echec || 0) < 10 * MIN)) return spx.data;   // limite de requêtes : attendre avant de réessayer
@@ -1228,7 +1232,7 @@ async function fetchLaunches(force) {
         ag: (l.mission.agencies || []).map(a => ({ name: a.name, cc: a.country_code || '' })) } : null
     }));
     spx.data = data; spx.ts = Date.now(); spx.failed = false; spx.echec = 0;
-    store.set('ll2b', { ts: spx.ts, data });
+    store.set('ll2c', { ts: spx.ts, data });
   } catch (e) {
     spx.failed = true; spx.echec = Date.now();
     if (c) { spx.data = c.data; spx.ts = c.ts; }
@@ -1418,7 +1422,7 @@ const TABS = [
 function locLabel() { return state.loc.name || (Math.abs(state.loc.lat).toFixed(2) + '° ' + (state.loc.lat >= 0 ? 'N' : 'S') + ', ' + Math.abs(state.loc.lon).toFixed(2) + '° ' + (state.loc.lon >= 0 ? 'E' : 'O')); }
 function rougeBtn(cls) { return '<button class="rougebtn' + (cls ? ' ' + cls : '') + '" data-act="red" aria-pressed="' + !!state.settings.red + '">' + icon('eye') + '<span>Rouge</span></button>'; }
 function renderHeader() {
-  const d = state.date, today = isToday(d), z = tzLieu();
+  const d = state.date, today = isToday(d), z = autreHeure();
   document.documentElement.classList.toggle('surciel', TABS[state.tab].id === 'sky');
   $('#hdr').innerHTML =
     '<div class="hrow"><button class="brand" data-act="home" aria-label="Écran d’accueil">LUNA</button>' +
@@ -1580,7 +1584,7 @@ VIEWS.tonight = function () {
   h += '<h3 class="st">' + icon('tonight') + ' La nuit</h3><div class="card">' +
     row('Coucher du Soleil', fmtTime(n.sunset)) + row('Fin du crépuscule civil', fmtTime(n.civStart)) + row('Nuit noire (astronomique)', n.astStart && n.astEnd ? fmtTime(n.astStart) + ' → ' + fmtTime(n.astEnd) : absent, true) +
     (mn.absente ? row('Lune', 'pas levée cette nuit') : row('Lever de la Lune', fmtTime(mn.rise)) + row('Coucher de la Lune', fmtTime(mn.set))) + row('Lever du Soleil', fmtTime(n.sunrise)) + '</div>';
-  h += '<p class="note">Note d’observation : nuages bas, moyens et hauts, humidité, vent, pluie et Lune. Météo : Open-Meteo. Heures ' + (tzLieu() ? 'à l’heure du lieu, pas à celle de ton téléphone' : 'à l’heure de ton téléphone') + '.</p>';
+  h += '<p class="note">Note d’observation : nuages bas, moyens et hauts, humidité, vent, pluie et Lune. Météo : Open-Meteo. Heures ' + (autreHeure() ? 'à l’heure du lieu, pas à celle de ton téléphone' : 'à l’heure de ton téléphone') + '.</p>';
   return h;
 };
 function row(l, v, gold) { return '<div class="row"><span class="l">' + l + '</span><span class="v' + (gold ? ' gold' : '') + '">' + v + '</span></div>'; }
@@ -1803,7 +1807,7 @@ function bindTimeBar(p) {
 }
 function updTimeLabels() {
   const t = skyTime(), l = document.getElementById('sktl'), r = document.getElementById('skrange');
-  if (l) { l.innerHTML = '<b>' + fmtTime(t) + (tzLieu() ? '<i>heure du lieu</i>' : '') + '</b><span>' + (sky.offsetMin ? '↺ ' : '') + fmtDay(t) + '</span>'; l.classList.toggle('decale', !!sky.offsetMin); l.setAttribute('aria-label', fmtTime(t) + ', ' + fmtDay(t) + (sky.offsetMin ? ' : revenir à ' + (isToday(state.date) ? 'maintenant' : '22 h') : '')); }
+  if (l) { l.innerHTML = '<b>' + fmtTime(t) + (autreHeure() ? '<i>heure du lieu</i>' : '') + '</b><span>' + (sky.offsetMin ? '↺ ' : '') + fmtDay(t) + '</span>'; l.classList.toggle('decale', !!sky.offsetMin); l.setAttribute('aria-label', fmtTime(t) + ', ' + fmtDay(t) + (sky.offsetMin ? ' : revenir à ' + (isToday(state.date) ? 'maintenant' : '22 h') : '')); }
   if (r && +r.value !== sky.offsetMin) r.value = sky.offsetMin;
 }
 function skyAttach() {
@@ -2377,7 +2381,7 @@ function renderSheet() {
   }
   let h = head(kind === 'loc' ? 'Lieu d’observation' : 'Réglages');
   /* Lieu */
-  h += '<h3 class="st" style="margin-top:6px">' + icon('pin') + ' Lieu</h3><div class="card"><div class="row"><span class="l"><b>' + esc(locLabel()) + '</b><div class="xs muted">' + state.loc.lat.toFixed(3) + ', ' + state.loc.lon.toFixed(3) + ' · ' + (state.loc.mode === 'gps' ? 'position du téléphone' : 'choisi à la main') + (tzLieu() ? '<br>Heures affichées à l’heure du lieu (' + fmtTime(new Date()) + ')' : '') + '</div></span></div>' +
+  h += '<h3 class="st" style="margin-top:6px">' + icon('pin') + ' Lieu</h3><div class="card"><div class="row"><span class="l"><b>' + esc(locLabel()) + '</b><div class="xs muted">' + state.loc.lat.toFixed(3) + ', ' + state.loc.lon.toFixed(3) + ' · ' + (state.loc.mode === 'gps' ? 'position du téléphone' : 'choisi à la main') + (autreHeure() ? '<br>Heures affichées à l’heure du lieu (' + fmtTime(new Date()) + ')' : '') + '</div></span></div>' +
     '<div class="pad" style="padding-top:0"><button class="btn block" data-act="gps">' + icon('gps') + 'Utiliser ma position</button>' +
     '<input id="geoq" class="field" style="margin-top:10px" type="search" placeholder="Ou chercher une ville…" autocomplete="off"><div id="georesults"></div></div></div>';
   if (kind !== 'loc') {
@@ -2435,7 +2439,7 @@ async function geoSearch(q) {
     }).join('') + '</div>' : '<div class="empty">Aucune ville de ce nom.</div>';
   } catch (e) {
     if (n !== _geoN) return;
-    h = '<div class="empty">' + (!navigator.onLine ? 'Recherche impossible hors connexion.' : e === 429 ? 'Trop de recherches d’affilée : réessaie dans une minute.' : 'Le service de recherche ne répond pas. Réessaie dans un moment.') + '</div>';
+    h = '<div class="empty">' + (horsLigne() || e instanceof TypeError ? 'Recherche impossible hors connexion.' : e === 429 ? 'Trop de recherches d’affilée : réessaie dans une minute.' : 'Le service de recherche ne répond pas. Réessaie dans un moment.') + '</div>';
   }
   if (box.isConnected) box.innerHTML = h;
 }
@@ -2455,7 +2459,7 @@ const GEO_ERR = {
   3: 'Position introuvable pour l’instant : réessaie près d’une fenêtre ou dehors.'
 };
 let _geoBusy = false;
-async function geolocate(user, btn) {
+async function geolocate(user, btn, frais) {
   if (!navigator.geolocation) { if (user) toast('Localisation non disponible sur cet appareil.', 4000); return; }
   if (_geoBusy) return; _geoBusy = true;
   const txt = btn ? btn.innerHTML : '';
@@ -2463,7 +2467,7 @@ async function geolocate(user, btn) {
   // essais successifs : rapide (Wi-Fi, antennes), puis GPS, puis position récente gardée par le téléphone
   const essais = user
     ? [{ enableHighAccuracy: false, timeout: 10000, maximumAge: 0 }, { enableHighAccuracy: true, timeout: 25000, maximumAge: 0 }, { enableHighAccuracy: false, timeout: 5000, maximumAge: HOUR }]
-    : [{ enableHighAccuracy: false, timeout: 12000, maximumAge: 15 * MIN }, { enableHighAccuracy: true, timeout: 20000, maximumAge: HOUR }];
+    : [{ enableHighAccuracy: false, timeout: 12000, maximumAge: frais ? 30000 : 15 * MIN }, { enableHighAccuracy: true, timeout: 20000, maximumAge: HOUR }];
   let pos = null, err = null;
   for (const o of essais) {
     try { pos = await getPos(o); break; }
@@ -2543,7 +2547,7 @@ async function scheduleAlerts() {
       if (dd < 0 || dd > 3 || d < now) continue;
       const k = a.id + (dd === 0 ? ':day' : ':pre');
       if (notified[k]) continue;
-      await reg.showNotification(a.title, { body: whenLong(d, now) + (tzLieu() ? ' (heure du lieu)' : '') + ' · ' + a.body, icon: './icon-192.png', badge: './icon-192.png', tag: a.id, data: { url: './' } });
+      await reg.showNotification(a.title, { body: whenLong(d, now) + (autreHeure() ? ' (heure du lieu)' : '') + ' · ' + a.body, icon: './icon-192.png', badge: './icon-192.png', tag: a.id, data: { url: './' } });
       notified[k] = Date.now(); if (dd === 0) notified[a.id + ':pre'] = notified[a.id + ':pre'] || Date.now();
     }
     for (const k in notified) if (Date.now() - notified[k] > 30 * DAY) delete notified[k];
@@ -2631,7 +2635,7 @@ async function nativeSchedulePass() {
   const add = (a, k, at) => {
     if (at.getTime() > limit || at.getTime() >= a.ts || seen[k]) return;
     seen[k] = 1; sent[k] = at.getTime();
-    out.push({ id: nId(k), title: a.title, body: whenLong(new Date(a.ts), at) + (tzLieu() ? ' (heure du lieu)' : '') + ' · ' + a.body, channelId: 'luna-alertes', smallIcon: 'ic_stat_luna', iconColor: '#f5b544', schedule: { at, allowWhileIdle: true }, extra: { key: k, cat: a.cat } });
+    out.push({ id: nId(k), title: a.title, body: whenLong(new Date(a.ts), at) + (autreHeure() ? ' (heure du lieu)' : '') + ' · ' + a.body, channelId: 'luna-alertes', smallIcon: 'ic_stat_luna', iconColor: '#f5b544', schedule: { at, allowWhileIdle: true }, extra: { key: k, cat: a.cat } });
   };
   for (const a of buildAlerts(N_DAYS + 4)) {
     if (a.ts <= nowMs) continue;
@@ -2788,7 +2792,7 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) { _cache = Date.now(); return; }
   const abs = _cache ? Date.now() - _cache : 0;
   if (majJour() || abs > 5 * MIN) { rafraichir(); onTabData(); }
-  if (state.loc.mode === 'gps' && Date.now() - _posTs > 10 * MIN) { _posTs = Date.now(); geolocate(false); }
+  if (state.loc.mode === 'gps' && Date.now() - _posTs > 10 * MIN) { _posTs = Date.now(); geolocate(false, null, true); }
   if (abs > 20 * MIN) { iss.passes = null; onTabData(); fetchLaunches().then(() => scheduleAlerts()); if (home.open) fetchWeather().then(() => renderHome(true)); }
 });
 window.addEventListener('online', () => { onTabData(); if (home.open) { fetchWeather().then(() => renderHome(true)); hmStatut(); } });
@@ -2894,7 +2898,7 @@ async function majVerifier(b) {
     const r = await majChercher();
     if (r.type === 'aucune') { toast('Tu as la dernière version (' + APP_VERSION + ')'); majBandeau(null); }
     else majProposer(r);
-  } catch (e) { toast('Recherche impossible : ' + (e && e.message || e), 5000); }
+  } catch (e) { toast(horsLigne() || e instanceof TypeError ? 'Pas de connexion : réessaie une fois en ligne' : 'Recherche impossible : ' + (e && e.message || e), 5000); }
   finally { if (b && b.isConnected) { b.disabled = false; b.innerHTML = txt; } }
 }
 function majBandeau(txt, action, clic) {
@@ -3150,7 +3154,7 @@ function renderHome(soft) {
 }
 function hmStatut() {
   const e = document.getElementById('hmst'); if (!e) return;
-  const net = navigator.onLine, muet = net && wx.failed, vieux = wx.ts && Date.now() - wx.ts > 3 * HOUR;
+  const net = !horsLigne(), muet = net && wx.failed, vieux = wx.ts && Date.now() - wx.ts > 3 * HOUR;
   e.className = 'on' + (net && !muet ? '' : ' non');
   e.innerHTML = '<span class="dot"></span><span>' + (!net ? 'Hors ligne' : muet ? 'Météo injoignable' : 'Système en ligne') + ((!net || muet) && vieux ? '<small>météo reçue ' + age(wx.ts) + '</small>' : '') + '</span>';
 }
@@ -3158,7 +3162,7 @@ function homeClock() {
   if (!home.open) return;
   const now = new Date(), t = $('#hmtime'), d = $('#hmdate');
   if (t) t.textContent = pad2(gH(now)) + ':' + pad2(gMi(now)) + ':' + pad2(gS(now));
-  if (d) d.textContent = fr(now, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (tzLieu() ? ' · heure du lieu' : '');
+  if (d) d.textContent = fr(now, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) + (autreHeure() ? ' · heure du lieu' : '');
   document.querySelectorAll('#home [data-cd]').forEach(e => { e.textContent = hmCountdown(+e.dataset.cd); });
 }
 function openHome(boot) {

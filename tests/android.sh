@@ -30,8 +30,8 @@ adb shell input keyevent BACK; sleep 1; verif "Retour ramène à Ce soir" "$(js 
 adb shell input keyevent BACK; sleep 3; verif "Retour quitte" "$(adb shell dumpsys activity activities | grep -m1 topResumed | grep -c $P)" 0
 # 4. position du téléphone et voyage, appli gardée en mémoire
 ouvrir 12; adb emu geo fix -0.8891 41.6488; js "geolocate(true)"; sleep 8; js "JSON.stringify(state.loc)" > $O/position.txt; verif "position trouvée" "$(js "state.loc.mode+Math.round(state.loc.lat)")" '"gps42"'
-adb shell input keyevent HOME; sleep 2; adb shell cmd alarm set-timezone America/Martinique; adb emu geo fix -61.067 14.6037; js "_posTs=0;0" >/dev/null; sleep 5; for i in 1 2 3 4; do adb emu geo fix -61.067 14.6037; sleep 2; done
-ouvrir 25; js "JSON.stringify([state.loc,fmtTime(new Date()),new Date().getHours()])" >> $O/position.txt; verif "lieu à jour en Martinique au retour" "$(js "Math.round(state.loc.lat)")" 15; voir 8-martinique
+adb shell input keyevent HOME; sleep 2; adb shell cmd alarm set-timezone America/Martinique; adb emu geo fix -61.067 14.6037; js "_posTs=0" >/dev/null; sleep 5; for i in 1 2 3 4; do adb emu geo fix -61.067 14.6037; sleep 2; done
+ouvrir 25; js "JSON.stringify([state.loc,fmtTime(new Date()),_posTs?Math.round((Date.now()-_posTs)/1000):0,document.hidden])" >> $O/position.txt; verif "lieu à jour en Martinique au retour" "$(js "Math.round(state.loc.lat)")" 15; voir 8-martinique
 # 5. alertes, puis redémarrage du téléphone
 js "(async()=>{await scheduleNative();const n=(await LN.getPending()).notifications;return JSON.stringify(n.map(x=>x.title+' | '+x.body))})()" | tee $O/alertes.txt; N=$(js "LN.getPending().then(r=>r.notifications.length)")
 verif "alertes programmées" "$([ "$N" -gt 3 ] && echo oui)" oui
@@ -39,7 +39,7 @@ adb shell dumpsys alarm | grep -A4 "$P" | grep -oE "origWhen=[0-9: .-]+" | sort 
 adb shell am kill $P; adb reboot; adb wait-for-device; until [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]; do sleep 2; done; adb shell input keyevent 82
 for i in $(seq 1 30); do M=$(adb shell dumpsys alarm | grep -cE "RTC_WAKEUP.*$P"); [ "$M" -gt 2 ] && break; sleep 8; done; verif "alertes reprogrammées après redémarrage, sans ouvrir Luna" "$([ "$M" -gt 2 ] && echo oui)" oui
 # 6. sans réseau
-adb shell svc wifi disable; adb shell svc data disable; sleep 4; ouvrir 14; verif "démarre hors ligne" "$(js "document.querySelectorAll('.hero').length+navigator.onLine")" 1; js "ACT.homego(0)"; sleep 2; voir 9-hors-ligne
+adb shell svc wifi disable; adb shell svc data disable; sleep 4; ouvrir 14; verif "démarre hors ligne et le dit" "$(js "document.querySelectorAll('.hero').length+' '+document.getElementById('hmst').innerText.split('\\n')[0]")" '"1 Hors ligne"'; js "ACT.homego(0)"; sleep 2; voir 9-hors-ligne
 adb logcat -d | grep -iE "Luna|chromium.*(Uncaught|Error)|AndroidRuntime|FATAL" | tail -60 > $O/logcat.txt; verif "aucun plantage" "$(adb logcat -d | grep -cE "FATAL EXCEPTION|Uncaught .*(Reference|Type|Range)Error")" 0
 cat $O/tests.txt; while IFS= read -r l; do echo "::notice::$l"; done < $O/tests.txt
 ! grep -q ECHEC $O/tests.txt

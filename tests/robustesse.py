@@ -32,6 +32,7 @@ def _(b):
     n = ['20:00', '21:00']; H = meteo('2026-12-22', tz='America/Martinique'); T = H['hourly']['time']; cl = [100 if t[11:] in n else 0 for t in T]; H = meteo('2026-12-22', cl, 'America/Martinique')
     c, p = ouvrir(b, 'Fort-de-France', tz='Europe/Madrid', net={'forecast': H}); r = p.evaluate("nightHours(nightBase()).filter(h=>h.cloud>50).map(h=>[fmtTime(h.t),+h.t])")
     ok([x[0] for x in r][:2] == n and r[0][1] == dt.datetime(2026, 12, 23, 0, tzinfo=UTC).timestamp() * 1000, f'météo de Fort-de-France à la bonne heure {r[:2]}'); ok('heure du lieu' in p.locator('.datebtn').inner_text(), 'mention « heure du lieu »'); c.close()
+    c, p = ouvrir(b, 'Bordeaux', tz='Europe/Madrid'); ok('heure du lieu' not in p.locator('.datebtn').inner_text(), 'Bordeaux vu de Madrid : même heure, pas de mention'); c.close()
     for tz in (None, 'Europe/Madrid'):
         c, p = ouvrir(b, 'Sydney', tz=tz, now=dt.datetime(2026, 12, 22, 9, tzinfo=UTC)); x = p.evaluate("(()=>{const b=nightBase(),n=nightInfo(b);return [dayKey(b),fmtTime(n.sunset),fmtTime(n.sunrise),(n.sunrise-n.sunset)/36e5,document.querySelector('.datebtn').innerText.split('\\n')[0]]})()")
         ok(x[:3] == ['2026-12-22', '20:05', '05:41'] and 9 < x[3] < 10, f"Sydney {'vu de Madrid' if tz else 'sur place'} : {x}"); c.close()
@@ -70,6 +71,7 @@ def _(b):
     c, p = ouvrir(b, store={'luna_wx': w, 'luna_tle': TLE(336)}); t = p.locator('#view').inner_text(); ok('météo reçue il y a 2 jours' in t, 'météo de 2 jours : âge affiché en haut'); ok('Orbite trop ancienne (20 jours)' in t and 'Passage de l’ISS' not in t, 'orbite de 20 jours : aucun passage affiché'); c.close()
     c, p = ouvrir(b, store={'luna_tle': TLE(351)}); ok('Orbite calculée il y a 5 jours' in p.locator('#view').inner_text(), 'orbite de 5 jours : avertissement'); c.close()
     c, p = ouvrir(b, regl={'home': True}); c.set_offline(True); avancer(p, 500); ok('Hors ligne' in p.locator('#hmst').inner_text(), 'accueil : « Hors ligne »'); c.close()
+    c, p = ouvrir(b, regl={'home': True}); avancer(p, 3000); ok(p.evaluate('navigator.onLine') and 'Hors ligne' in p.locator('#hmst').inner_text(), 'APK : « Hors ligne » même si le téléphone ne le dit pas'); c.close()
 @essai('11 services muets, lents, en panne')
 def _(b):
     P = []; c, p = ouvrir(b, net={'forecast': lambda r: P.append(r)}); p.evaluate("setLocation(14.6037,-61.067,'Fort-de-France','manual','America/Martinique')"); avancer(p, 500); ok(len(P) == 2 and '14.6' in P[1].request.url, 'changement de lieu : nouvelle demande aussitôt')
@@ -81,6 +83,7 @@ def _(b):
 @essai('12 dates de lancement')
 def _(b):
     c, p = ouvrir(b, net={'thespacedevs': {'results': [lancement('2026-12-28T12:00:00Z'), lancement('2026-12-30T00:00:00Z', 'TBC', 'Day', 'A | B', 'b'), lancement('2027-03-31T00:00:00Z', 'TBD', 'Quarter 1', 'C | D', 'c')]}}); p.evaluate("state.acc.launch=true;goTab(4)"); avancer(p, 500); t = p.locator('.lwhen').all_inner_texts()
+    ok(p.evaluate("[['TBC',''],['Go','']].map(([s,x])=>launchPrec({status:s,prec:x,net:'2026-12-26T09:44:25Z'})).join()") == 'jour,heure', 'précision absente : prudence si « TBC »')
     ok('13:00' in t[0] and 'heure à confirmer' in t[1] and t[2] == 'vers mars 2027 · date à confirmer', str(t)); c.close()
 @essai('13-14 sauvegarde abîmée, mémoire pleine')
 def _(b):
