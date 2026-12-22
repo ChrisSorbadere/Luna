@@ -29,6 +29,8 @@ jobs:
           KP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
         run: |
           set -o pipefail
+          # Maven Central répond souvent « 429 » aux serveurs de GitHub : passer d'abord par son miroir officiel chez Google
+          mkdir -p ~/.gradle && echo "allprojects { buildscript { repositories { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' } } }; repositories { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' } } }" > ~/.gradle/init.gradle
           compiler() { ( cd "$1" && mkdir -p www && cp index.html luna-lib.js manifest.json icon-192.png icon-512.png www/ && npm ci && npx cap sync android && cd android && chmod +x gradlew
             for i in 1 2 3; do ./gradlew --no-daemon $2 2>&1 | tee build.log && exit 0; grep -q "429" build.log || break; sleep 60; done
             grep -E -A2 "error:|e: |What went wrong|Exception" build.log | head -40 | while IFS= read -r l; do echo "::error::$l"; done; exit 1 ); }
@@ -56,5 +58,5 @@ jobs:
       - name: Captures (branche temporaire)
         if: always()
         run: |
-          mkdir -p /tmp/essais && cd /tmp/essais && git init -q && git add -A && git -c user.name=essais -c user.email=essais@localhost commit -qm captures
+          mkdir -p /tmp/essais && cd /tmp/essais && git init -q && git add -A && git -c user.name=essais -c user.email=essais@localhost commit -q --allow-empty -m captures
           git push -qf "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}" HEAD:refs/heads/essai-captures
