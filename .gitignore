@@ -9,3 +9,4 @@ android/local.properties
 # Clés de signature : jamais dans le dépôt
 *.jks
 *.keystore
+__pycache__/

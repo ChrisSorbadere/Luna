@@ -1,14 +1,15 @@
-// Luna — Service Worker v18
-const CACHE_NAME = 'luna-v25';
+// Luna — Service Worker
+const CACHE_NAME = 'luna-v26';
 const PRECACHE = ['./', './index.html', './luna-lib.js', './manifest.json', './icon-192.png?v=2', './icon-512.png?v=2'];
 // Données en temps réel : jamais mises en cache par le service worker
 const LIVE = ['api.open-meteo.com', 'geocoding-api.open-meteo.com', 'll.thespacedevs.com', 'api.wheretheiss.at', 'celestrak.org', 'api.bigdatacloud.net'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE_NAME).then(c => Promise.all(PRECACHE.map(u => c.add(u).catch(() => {})))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE_NAME).then(c => c.addAll(PRECACHE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));   // tout ou rien : un téléchargement coupé garde l'ancienne version
 });
+// Les autres applis de Chris partagent la même adresse : ne toucher qu'aux copies « luna-… »
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== CACHE_NAME).map(x => caches.delete(x)))).then(() => self.clients.claim()));
+  e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x.startsWith('luna-') && x !== CACHE_NAME).map(x => caches.delete(x)))).then(() => self.clients.claim()));
 });
 self.addEventListener('fetch', e => {
   if (e.request.method !== 'GET') return;
@@ -21,7 +22,9 @@ self.addEventListener('fetch', e => {
 async function networkFirst(req, url) {
   const cache = await caches.open(CACHE_NAME);
   try {
-    const res = await fetch(req);
+    // réseau trop lent : la copie du téléphone s'affiche au bout de 4 s
+    const copie = url.origin === self.location.origin ? await cache.match(req, { ignoreSearch: true }) : null;
+    const res = copie ? await Promise.race([fetch(req), new Promise((_, non) => setTimeout(() => non(new Error('lent')), 4000))]) : await fetch(req);
     if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
     return res;
   } catch (err) {
