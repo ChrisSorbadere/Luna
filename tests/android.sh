@@ -30,8 +30,10 @@ adb shell input keyevent BACK; sleep 1; verif "Retour ramène à Ce soir" "$(js 
 adb shell input keyevent BACK; sleep 3; verif "Retour quitte" "$(adb shell dumpsys activity activities | grep -m1 topResumed | grep -c $P)" 0
 # 4. position du téléphone et voyage, appli gardée en mémoire
 ouvrir 12; adb emu geo fix -0.8891 41.6488; js "geolocate(true)"; sleep 8; js "JSON.stringify(state.loc)" > $O/position.txt; verif "position trouvée" "$(js "state.loc.mode+Math.round(state.loc.lat)")" '"gps42"'
-adb shell input keyevent HOME; sleep 2; adb shell cmd alarm set-timezone America/Martinique; adb emu geo fix -61.067 14.6037; js "_posTs=0" >/dev/null; sleep 5; for i in 1 2 3 4; do adb emu geo fix -61.067 14.6037; sleep 2; done
-ouvrir 25; js "JSON.stringify([state.loc,fmtTime(new Date()),_posTs?Math.round((Date.now()-_posTs)/1000):0,document.hidden])" >> $O/position.txt; verif "lieu à jour en Martinique au retour" "$(js "Math.round(state.loc.lat)")" 15; voir 8-martinique
+adb shell input keyevent HOME; sleep 2; adb shell cmd alarm set-timezone America/Martinique; adb emu geo fix -61.067 14.6037; js "_posTs=0" >/dev/null; sleep 5; ( for i in $(seq 1 40); do adb emu geo fix -61.067 14.6037; sleep 2; done ) >/dev/null 2>&1 &
+ for i in 1 2 3 4; do adb emu geo fix -61.067 14.6037; sleep 2; done
+ouvrir 10; js "getPos({enableHighAccuracy:true,timeout:25000,maximumAge:0}).then(p=>'GPS brut '+p.coords.latitude+' '+new Date(p.timestamp).toISOString(),e=>'GPS erreur '+e.code)" >> $O/position.txt; sleep 30
+js "JSON.stringify([state.loc,fmtTime(new Date()),Math.round((Date.now()-_posTs)/1000),_geoBusy])" >> $O/position.txt; verif "lieu à jour en Martinique au retour" "$(js "Math.round(state.loc.lat)")" 15; voir 8-martinique
 # 5. alertes, puis redémarrage du téléphone
 js "(async()=>{await scheduleNative();const n=(await LN.getPending()).notifications;return JSON.stringify(n.map(x=>x.title+' | '+x.body))})()" | tee $O/alertes.txt; N=$(js "LN.getPending().then(r=>r.notifications.length)")
 verif "alertes programmées" "$([ "$N" -gt 3 ] && echo oui)" oui

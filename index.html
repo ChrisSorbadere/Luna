@@ -2929,7 +2929,7 @@ async function majAuto(force) {
     if (r.type === 'web' && libre()) { majRechargerWeb(); return 'appliquee'; }
     majBandeau('Version ' + r.version + ' disponible', 'Installer', () => { majBandeau(null); majProposer(r); });
     return 'bandeau';
-  } catch (e) { return 'erreur'; } finally { _majEnCours = false; }
+  } catch (e) { if (e instanceof TypeError || (e && e.name === 'AbortError')) { _netKO = 2; hmStatut(); } return 'erreur'; } finally { _majEnCours = false; }
 }
 function majInit() {
   if (NATIVE && LU()) {
